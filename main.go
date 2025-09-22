@@ -9,7 +9,11 @@ import (
 
 func main() {
 	r := mux.NewRouter()
-	r.HandleFunc("/tasks", handlers.HandlerCreateTask).Methods("POST")
+	handler := handlers.NewHandler()
+
+	r.HandleFunc("/tasks", handler.HandlerCreateTask).Methods("POST")
+	r.HandleFunc("/tasks/{id}", handler.HandlerGettingTaskByID).Methods("GET")
+	r.HandleFunc("/tasks", handler.HandlerGettingTaskByQuery).Methods("GET")
 
 	if err := http.ListenAndServe(":3000", r); err != nil {
 		fmt.Println(err.Error())
