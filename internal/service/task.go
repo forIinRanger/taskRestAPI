@@ -1,16 +1,21 @@
 package service
 
 import (
-	"encoding/json"
 	"github.com/google/uuid"
-	"net/http"
 	"taskworker/internal/model"
+	"taskworker/internal/store"
 	"time"
 	"unicode/utf8"
 )
 
-func ValidateCreatingTask(t *models.Request) (*models.Task, models.ErrorResponse) {
+type Service struct {
+	Db store.MyDatabase
+}
+
+// json -> доменная структура -> бизнес-логика -> работа с БД -> json
+func (s *Service) ValidateCreatingTask(t models.CreatingTaskDTO) (*models.Task, models.Error) {
 	errItems := make([]models.ErrItem, 0, 6)
+	//validation
 	if t.Title == "" || utf8.RuneCountInString(t.Title) > 200 {
 		errItems = append(errItems, models.ErrItem{Field: "title", Message: "length must be greater than 0 but less than 200", Rule: "length"})
 	}
@@ -58,6 +63,8 @@ func ValidateCreatingTask(t *models.Request) (*models.Task, models.ErrorResponse
 
 		}
 	}
+	//end of validation
+
 	if len(errItems) == 0 {
 		task := models.Task{
 			TaskId:    uuid.NewString(),
@@ -70,109 +77,75 @@ func ValidateCreatingTask(t *models.Request) (*models.Task, models.ErrorResponse
 			Tags:      t.Tags,
 			DueDate:   t.DueDate,
 		}
-		res := models.ErrorResponse{}
+		res := models.Error{}
 		return &task, res
 	}
-	res := models.ErrorResponse{Error: models.Error{Code: "validation_error", Message: "Ошибка во время валидации", Details: errItems}, RequestId: t.Id}
-	return &models.Task{}, res
+	return &models.Task{}, models.Error{Code: "validation_error", Message: "Ошибка во время валидации", Details: errItems}
 
 }
-
-func WriteErrorJSON(w http.ResponseWriter, errResp models.ErrorResponse, request *models.Request) {
-	w.Header().Add("Content-Type", "application/json")
-	switch errResp.Error.Code {
-	case "invalid_json":
-		w.WriteHeader(http.StatusBadRequest)
-		request.Response = http.StatusBadRequest
-	case "validation_error":
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		request.Response = http.StatusUnprocessableEntity
-	case "not_found":
-		w.WriteHeader(http.StatusNotFound)
-		request.Response = http.StatusNotFound
-	case "bad_request":
-		w.WriteHeader(http.StatusBadRequest)
-		request.Response = http.StatusBadRequest
-	default:
-		w.WriteHeader(http.StatusInternalServerError)
-		request.Response = http.StatusInternalServerError
-	}
-	resp, err := json.Marshal(errResp)
-	if err != nil {
-		_, err = w.Write([]byte("Error while marshalling response"))
-	}
-	if _, err = w.Write(resp); err != nil {
-		_, err = w.Write([]byte("Internal Server Error"))
-	}
+func (s *Service) SaveCreatedTask(task *models.Task) {
+	s.Db.Put(task)
 }
-
-func WriteSucceedOperationJSON(w http.ResponseWriter, task *models.Task, request *models.Request) {
-	resp, err := json.Marshal(task)
-	if err != nil {
-		errorInternal := models.Error{
-			Code:    "internal",
-			Message: "Внутренняя ошибка сервера",
-			Details: make([]models.ErrItem, 0),
+func (s *Service) GettingTasks(dto models.QueryForDatabaseDTO) ([]*models.Task, models.Error) {
+	tasks := s.Db.Get(dto)
+	if len(tasks) == 0 {
+		errorNF := models.Error{
+			Code:    "not_found",
+			Message: "Ресурс не найден",
+			Details: []models.ErrItem{{Message: "База не нашла задачу по данному ID"}},
 		}
-		WriteErrorJSON(w, models.ErrorResponse{Error: errorInternal, RequestId: request.Id}, request)
-		return
+		return []*models.Task{}, errorNF
 	}
-	w.Header().Add("Content-Type", "application/json")
-	w.Header().Add("Location", task.TaskId)
-	w.WriteHeader(http.StatusOK)
-	request.Response = http.StatusOK
-	_, err = w.Write(resp)
-	if err != nil {
-		errorInternal := models.Error{
-			Code:    "internal",
-			Message: "Внутренняя ошибка сервера",
-			Details: make([]models.ErrItem, 0),
-		}
-		WriteErrorJSON(w, models.ErrorResponse{Error: errorInternal, RequestId: request.Id}, request)
-		return
+	return tasks, models.Error{}
+}
+func (s *Service) DeletingTask(id string) models.Error {
+	if len(s.Db.Get(models.QueryForDatabaseDTO{Id: id})) != 0 {
+		s.Db.Delete(id)
+		return models.Error{}
 	}
+	return models.Error{Code: "not_found", Message: "Ресурс не найден", Details: make([]models.ErrItem, 0)}
 
 }
-func WriteFilteredTasksJSON(w http.ResponseWriter, resp models.GetByQueryResponse, request *models.Request) {
-	res, err := json.Marshal(resp)
-	if err != nil {
-		errorInternal := models.Error{
-			Code:    "internal",
-			Message: "Внутренняя ошибка сервера",
-			Details: make([]models.ErrItem, 0),
-		}
-		WriteErrorJSON(w, models.ErrorResponse{Error: errorInternal, RequestId: request.Id}, request)
-		return
+func (s *Service) ValidateUpdatingTask(dto models.CreatingTaskDTO) (models.CreatingTaskDTO, models.Error) {
+	errItems := make([]models.ErrItem, 0, 6)
+	if utf8.RuneCountInString(dto.Title) > 200 {
+		errItems = append(errItems, models.ErrItem{Field: "title", Message: "length must be greater than 0 but less than 200", Rule: "length"})
 	}
-	w.Header().Add("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	request.Response = http.StatusOK
-	_, err = w.Write(res)
-	if err != nil {
-		errorInternal := models.Error{
-			Code:    "internal",
-			Message: "Внутренняя ошибка сервера",
-			Details: make([]models.ErrItem, 0),
-		}
-		WriteErrorJSON(w, models.ErrorResponse{Error: errorInternal, RequestId: request.Id}, request)
-		return
+	if utf8.RuneCountInString(dto.Content) > 5000 {
+		errItems = append(errItems, models.ErrItem{Field: "content", Message: "length must be less than 5000", Rule: "length"})
 	}
+	if dto.Status != "to_do" && dto.Status != "in_progress" && dto.Status != "done" && dto.Status != "" {
+		errItems = append(errItems, models.ErrItem{Field: "status", Message: "allow to_do/in_progress/done only", Rule: "allowed_values"})
+	}
+	if dto.Priority != "high" && dto.Priority != "normal" && dto.Priority != "low" && dto.Priority != "" {
+		errItems = append(errItems, models.ErrItem{Field: "priority", Message: "allow low/normal/high only", Rule: "allowed_values"})
+	}
+	if len(dto.Tags) > 10 {
+		errItems = append(errItems, models.ErrItem{Field: "tags", Message: "length must be less than 11", Rule: "max_length"})
+	}
+	for _, v := range dto.Tags {
+		if utf8.RuneCountInString(v) < 1 || utf8.RuneCountInString(v) > 32 {
+			errItems = append(errItems, models.ErrItem{Field: "tag", Message: "length must be between 1 and 32 chars", Rule: "length"})
+
+		}
+	}
+	if deadline, err := time.Parse(time.RFC3339, dto.DueDate); err != nil {
+		if dto.DueDate != "" {
+			errItems = append(errItems, models.ErrItem{Field: "deadline", Message: "deadline must be in rfc3339 format", Rule: "allowed_rfc3339"})
+		}
+	} else {
+		if deadline.Before(time.Now()) {
+			errItems = append(errItems, models.ErrItem{Field: "deadline", Message: "deadline must be later than now", Rule: "allowed_rfc3339"})
+
+		}
+	}
+	if len(errItems) == 0 {
+		return dto, models.Error{}
+	}
+	return models.CreatingTaskDTO{}, models.Error{Code: "validation_error", Message: "Ошибка во время валидации", Details: errItems}
 }
-
-func HasIntersectionSlice(a, b []string) bool {
-	set := make(map[string]bool)
-
-	// Добавляем все элементы первого slice в map
-	for _, item := range a {
-		set[item] = true
-	}
-
-	// Проверяем элементы второго slice
-	for _, item := range b {
-		if set[item] {
-			return true
-		}
-	}
-
-	return false
+func (s *Service) SetUpdatedTask(dto models.CreatingTaskDTO, id string) *models.Task {
+	s.Db.Update(id, dto)
+	tasks := s.Db.Get(models.QueryForDatabaseDTO{Id: id})
+	return tasks[0]
 }

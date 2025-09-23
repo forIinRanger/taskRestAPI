@@ -1,17 +1,15 @@
 package store
 
 import (
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"taskworker/internal/model"
-	"taskworker/internal/service"
+	"time"
 )
 
 type Storage interface {
-	Get(query url.Values, id string)
+	Get(query map[string]string) []*models.Task
 	Put(task *models.Task)
 	Delete(id string)
 	Update(id string, query map[string]string)
@@ -22,82 +20,93 @@ type MyDatabase struct {
 	Mu    sync.RWMutex
 }
 
-func (db *MyDatabase) Get(query url.Values, id string) []*models.Task {
+func (db *MyDatabase) Get(query models.QueryForDatabaseDTO) []*models.Task {
 	db.Mu.RLock()
-	if id != "" {
+	if query.Id != "" { // если мы отбираем по query, то этого параметра не будет, поэтому проверка дублирует handler проверку
 		for _, task := range db.Tasks {
-			if task.TaskId == id {
+			if task.TaskId == query.Id {
 				db.Mu.RUnlock()
 				return []*models.Task{task}
 			}
 		}
 	}
-	var res []*models.Task
-	copy(res, db.Tasks)
+
+	res := make([]*models.Task, len(db.Tasks))
+	for i, task := range db.Tasks {
+		res[i] = &models.Task{
+			TaskId:    task.TaskId,
+			Title:     task.Title,
+			Content:   task.Content,
+			Status:    task.Status,
+			Priority:  task.Priority,
+			Tags:      task.Tags,
+			DueDate:   task.DueDate,
+			CreatedAt: task.CreatedAt,
+			UpdatedAt: task.UpdatedAt,
+			Mu:        sync.RWMutex{},
+		}
+	}
 	db.Mu.RUnlock()
-	if st := query["status"]; len(st) != 0 { // TODO: написать валидацию get запроса
+	if query.Status != "" {
 		j := 0
 		for _, task := range res {
-			if task.Status == st[0] {
+			if task.Status == query.Status {
 				res[j] = task
 				j++
 			}
 		}
 		res = res[:j]
 	}
-	if tags := query["tag"]; len(tags) != 0 {
+
+	if len(query.Tags) != 0 {
 		j := 0
 		for _, task := range res {
-			if service.HasIntersectionSlice(tags, task.Tags) {
+
+			if HasIntersectionSlice(query.Tags, task.Tags) {
 				res[j] = task
 				j++
 			}
 		}
 		res = res[:j]
 	}
-	if q := query.Get("q"); q != "" {
+
+	if query.Q != "" {
 		j := 0
 		for _, task := range res {
-			if strings.Contains(task.Title, q) || strings.Contains(task.Content, q) {
+			if strings.Contains(task.Title, query.Q) || strings.Contains(task.Content, query.Q) {
 				res[j] = task
 				j++
 			}
 		}
 		res = res[:j]
 	}
-	if sorting := query.Get("sort"); sorting != "" {
-		s := strings.Split(sorting, ",")
-		if s[1] == "desc" {
+
+	if query.Sort != "" {
+		if strings.HasSuffix(query.Sort, "desc") {
 			slices.SortFunc(res, func(a *models.Task, b *models.Task) int {
-				if a.Status == "high" {
-					return 1
-				}
-				if a.Status == "normal" && b.Status == "low" {
-					return 1
-				}
-				return -1
-			})
-		} else if s[1] == "asc" {
-			slices.SortFunc(res, func(a *models.Task, b *models.Task) int {
-				if a.Status == "high" {
+				if a.Priority == "high" {
 					return -1
 				}
-				if a.Status == "normal" && b.Status == "low" {
+				if a.Priority == "normal" && b.Priority == "low" {
 					return -1
 				}
 				return 1
 			})
 		}
+	} else {
+		slices.SortFunc(res, func(a *models.Task, b *models.Task) int {
+			if a.Status == "high" {
+				return 1
+			}
+			if a.Status == "normal" && b.Status == "low" {
+				return 1
+			}
+			return -1
+		})
 	}
-	page, err := strconv.Atoi(query.Get("page"))
-	if err != nil {
-		page = 1
-	}
-	pageSize, err := strconv.Atoi(query.Get("pageSize"))
-	if err != nil {
-		pageSize = 10
-	}
-	return res[min((page-1)*pageSize, len(res)):min((page-1)*(pageSize+1), len(res))]
+	begin := min((query.Page-1)*query.PageSize, len(res))
+	end := min((query.Page)*(query.PageSize), len(res))
+	return res[begin:end]
 
 }
 func (db *MyDatabase) Put(task *models.Task) {
@@ -115,28 +124,48 @@ func (db *MyDatabase) Delete(id string) {
 		}
 	}
 }
-func (db *MyDatabase) Update(id string, query map[string]string) {
+func (db *MyDatabase) Update(id string, query models.CreatingTaskDTO) {
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
 	for _, task := range db.Tasks {
 		if task.TaskId == id {
-			for key, newValue := range query {
-				switch key {
-				case "title":
-					task.Title = newValue
-				case "content":
-					task.Content = newValue
-				case "status":
-					task.Status = newValue
-				case "priority":
-					task.Priority = newValue
-				case "tags":
-					task.Tags = strings.Split(newValue, " ")
-				case "dueDate":
-					task.DueDate = newValue
-				}
+			if query.Priority != "" {
+				task.Priority = query.Priority
 			}
+			if query.Title != "" {
+				task.Title = query.Title
+			}
+			if query.Status != "" {
+				task.Status = query.Status
+			}
+			if query.Content != "" {
+				task.Content = query.Content
+			}
+			if len(query.Tags) != 0 {
+				task.Tags = query.Tags
+			}
+			if query.DueDate != "" {
+				task.DueDate = query.DueDate
+			}
+			task.UpdatedAt = time.Now().Format(time.RFC3339)
 			break
 		}
 	}
+}
+func HasIntersectionSlice(a, b []string) bool {
+	set := make(map[string]bool)
+
+	// Добавляем все элементы первого slice в map
+	for _, item := range a {
+		set[item] = true
+	}
+
+	// Проверяем элементы второго slice
+	for _, item := range b {
+		if set[item] {
+			return true
+		}
+	}
+
+	return false
 }
