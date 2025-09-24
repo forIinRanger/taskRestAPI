@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"sync"
@@ -20,7 +21,10 @@ type MyDatabase struct {
 	Mu    sync.RWMutex
 }
 
-func (db *MyDatabase) Get(query models.QueryForDatabaseDTO) []*models.Task {
+func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO) []*models.Task {
+	if ctx.Err() != nil {
+		return []*models.Task{}
+	}
 	db.Mu.RLock()
 	if query.Id != "" { // если мы отбираем по query, то этого параметра не будет, поэтому проверка дублирует handler проверку
 		for _, task := range db.Tasks {
@@ -29,6 +33,7 @@ func (db *MyDatabase) Get(query models.QueryForDatabaseDTO) []*models.Task {
 				return []*models.Task{task}
 			}
 		}
+		return []*models.Task{}
 	}
 
 	res := make([]*models.Task, len(db.Tasks))
@@ -104,17 +109,23 @@ func (db *MyDatabase) Get(query models.QueryForDatabaseDTO) []*models.Task {
 			return -1
 		})
 	}
-	begin := min((query.Page-1)*query.PageSize, len(res))
-	end := min((query.Page)*(query.PageSize), len(res))
-	return res[begin:end]
+	//begin := min((query.Page-1)*query.PageSize, len(res))
+	//end := min((query.Page)*(query.PageSize), len(res))
+	return res
 
 }
-func (db *MyDatabase) Put(task *models.Task) {
+func (db *MyDatabase) Put(ctx context.Context, task *models.Task) {
+	if ctx.Err() != nil {
+		return
+	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
 	db.Tasks = append(db.Tasks, task)
 }
-func (db *MyDatabase) Delete(id string) {
+func (db *MyDatabase) Delete(ctx context.Context, id string) {
+	if ctx.Err() != nil {
+		return
+	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
 	for idx, task := range db.Tasks {
@@ -124,7 +135,10 @@ func (db *MyDatabase) Delete(id string) {
 		}
 	}
 }
-func (db *MyDatabase) Update(id string, query models.CreatingTaskDTO) {
+func (db *MyDatabase) Update(ctx context.Context, id string, query models.CreatingTaskDTO) {
+	if ctx.Err() != nil {
+		return
+	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
 	for _, task := range db.Tasks {

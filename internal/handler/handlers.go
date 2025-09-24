@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/gorilla/mux"
 	"go.uber.org/zap"
+	"math"
 	"net/http"
 	"strconv"
 	"taskworker/internal/model"
@@ -15,6 +17,8 @@ import (
 type Handler struct {
 	Service *service.Service
 	Logger  zap.SugaredLogger
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 func NewHandler() *Handler {
@@ -27,20 +31,21 @@ func NewHandler() *Handler {
 func (h *Handler) HandlerCreateTask(w http.ResponseWriter, r *http.Request) {
 	var request *models.Request
 	var dto models.CreatingTaskDTO
-
+	ctx := r.Context()
 	request = models.NewRequest(r)
+
 	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
 		WriteErrorJSON(w, models.Error{Code: "invalid_json", Message: "Неверный формат JSON", Details: []models.ErrItem{}}, request)
 		h.Logging(request)
 		return
 	}
-	task, err := h.Service.ValidateCreatingTask(dto)
+	task, err := h.Service.ValidateCreatingTask(ctx, dto)
 	if err.Code != "" {
 		WriteErrorJSON(w, err, request)
 		h.Logging(request)
 		return
 	}
-	h.Service.SaveCreatedTask(task)
+	h.Service.SaveCreatedTask(ctx, task)
 	WriteSuccessJSON(w, task, request)
 	h.Logging(request)
 
@@ -48,8 +53,9 @@ func (h *Handler) HandlerCreateTask(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) HandlerGetTaskByID(w http.ResponseWriter, r *http.Request) {
 	var request *models.Request
 	var dto models.QueryForDatabaseDTO
-
+	ctx := r.Context()
 	request = models.NewRequest(r)
+
 	query := mux.Vars(r)
 	dto.Id = query["id"]
 
@@ -58,7 +64,7 @@ func (h *Handler) HandlerGetTaskByID(w http.ResponseWriter, r *http.Request) {
 		h.Logging(request)
 		return
 	}
-	res, err := h.Service.GettingTasks(dto)
+	res, err := h.Service.GettingTasks(ctx, dto)
 	if err.Code != "" {
 		WriteErrorJSON(w, err, request)
 		h.Logging(request)
@@ -71,6 +77,8 @@ func (h *Handler) HandlerGetTaskByID(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) HandlerGettingTaskByQuery(w http.ResponseWriter, r *http.Request) {
 	var request *models.Request
 	request = models.NewRequest(r)
+	ctx := r.Context()
+
 	query := r.URL.Query()
 	page, err1 := strconv.Atoi(query.Get("page"))
 	pageSize, err2 := strconv.Atoi(query.Get("pageSize"))
@@ -86,19 +94,19 @@ func (h *Handler) HandlerGettingTaskByQuery(w http.ResponseWriter, r *http.Reque
 		Page:     page,
 		PageSize: pageSize,
 	}
-	res, err := h.Service.GettingTasks(dto)
+	res, err := h.Service.GettingTasks(ctx, dto)
 	if err.Code != "" {
 		WriteErrorJSON(w, err, request)
 		h.Logging(request)
 		return
 	}
-	WriteSuccessJSON(w, models.GetQueryResponseDTO{Items: res}, request)
+	WriteSuccessJSON(w, models.GetQueryResponseDTO{Items: res[min((dto.Page-1)*dto.PageSize, len(res)):min((dto.Page)*(dto.PageSize), len(res))], Page: page, PageSize: pageSize, Total: len(res), TotalPages: int(math.Ceil(float64(len(res)) / float64(pageSize)))}, request)
 	h.Logging(request)
 }
 func (h *Handler) HandlerDeleteTask(w http.ResponseWriter, r *http.Request) {
 	var request *models.Request
 	var id string
-
+	ctx := r.Context()
 	request = models.NewRequest(r)
 	query := mux.Vars(r)
 	id = query["id"]
@@ -108,7 +116,7 @@ func (h *Handler) HandlerDeleteTask(w http.ResponseWriter, r *http.Request) {
 		h.Logging(request)
 		return
 	}
-	err := h.Service.DeletingTask(id)
+	err := h.Service.DeletingTask(ctx, id)
 	if err.Code != "" {
 		WriteErrorJSON(w, err, request)
 		h.Logging(request)
@@ -123,7 +131,7 @@ func (h *Handler) HandlerUpdateTask(w http.ResponseWriter, r *http.Request) {
 	var request *models.Request
 	var id string
 	var dto models.CreatingTaskDTO
-
+	ctx := r.Context()
 	request = models.NewRequest(r)
 	query := mux.Vars(r)
 	id = query["id"]
@@ -138,13 +146,13 @@ func (h *Handler) HandlerUpdateTask(w http.ResponseWriter, r *http.Request) {
 		h.Logging(request)
 		return
 	}
-	dto, err := h.Service.ValidateUpdatingTask(dto)
+	dto, err := h.Service.ValidateUpdatingTask(ctx, dto)
 	if err.Code != "" {
 		WriteErrorJSON(w, err, request)
 		h.Logging(request)
 		return
 	}
-	task := h.Service.SetUpdatedTask(dto, id)
+	task := h.Service.SetUpdatedTask(ctx, dto, id)
 	WriteSuccessJSON(w, task, request)
 	h.Logging(request)
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"github.com/google/uuid"
 	"taskworker/internal/model"
 	"taskworker/internal/store"
@@ -13,7 +14,10 @@ type Service struct {
 }
 
 // json -> доменная структура -> бизнес-логика -> работа с БД -> json
-func (s *Service) ValidateCreatingTask(t models.CreatingTaskDTO) (*models.Task, models.Error) {
+func (s *Service) ValidateCreatingTask(ctx context.Context, t models.CreatingTaskDTO) (*models.Task, models.Error) {
+	if ctx.Err() != nil {
+		return &models.Task{}, models.Error{Code: "internal", Message: "Внутренняя ошибка сервера", Details: make([]models.ErrItem, 0)}
+	}
 	errItems := make([]models.ErrItem, 0, 6)
 	//validation
 	if t.Title == "" || utf8.RuneCountInString(t.Title) > 200 {
@@ -83,30 +87,42 @@ func (s *Service) ValidateCreatingTask(t models.CreatingTaskDTO) (*models.Task, 
 	return &models.Task{}, models.Error{Code: "validation_error", Message: "Ошибка во время валидации", Details: errItems}
 
 }
-func (s *Service) SaveCreatedTask(task *models.Task) {
-	s.Db.Put(task)
+func (s *Service) SaveCreatedTask(ctx context.Context, task *models.Task) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.Db.Put(ctx, task)
 }
-func (s *Service) GettingTasks(dto models.QueryForDatabaseDTO) ([]*models.Task, models.Error) {
-	tasks := s.Db.Get(dto)
+func (s *Service) GettingTasks(ctx context.Context, dto models.QueryForDatabaseDTO) ([]*models.Task, models.Error) {
+	if ctx.Err() != nil {
+		return []*models.Task{}, models.Error{Code: "internal", Message: "Внутренняя ошибка сервера", Details: make([]models.ErrItem, 0)}
+	}
+	tasks := s.Db.Get(ctx, dto)
 	if len(tasks) == 0 {
 		errorNF := models.Error{
 			Code:    "not_found",
 			Message: "Ресурс не найден",
-			Details: []models.ErrItem{{Message: "База не нашла задачу по данному ID"}},
+			Details: []models.ErrItem{{Message: "База не нашла задач(-у) по данному ID"}},
 		}
 		return []*models.Task{}, errorNF
 	}
 	return tasks, models.Error{}
 }
-func (s *Service) DeletingTask(id string) models.Error {
-	if len(s.Db.Get(models.QueryForDatabaseDTO{Id: id})) != 0 {
-		s.Db.Delete(id)
+func (s *Service) DeletingTask(ctx context.Context, id string) models.Error {
+	if ctx.Err() != nil {
+		return models.Error{Code: "internal", Message: "Внутренняя ошибка сервера", Details: make([]models.ErrItem, 0)}
+	}
+	if len(s.Db.Get(ctx, models.QueryForDatabaseDTO{Id: id})) != 0 {
+		s.Db.Delete(ctx, id)
 		return models.Error{}
 	}
 	return models.Error{Code: "not_found", Message: "Ресурс не найден", Details: make([]models.ErrItem, 0)}
 
 }
-func (s *Service) ValidateUpdatingTask(dto models.CreatingTaskDTO) (models.CreatingTaskDTO, models.Error) {
+func (s *Service) ValidateUpdatingTask(ctx context.Context, dto models.CreatingTaskDTO) (models.CreatingTaskDTO, models.Error) {
+	if ctx.Err() != nil {
+		return models.CreatingTaskDTO{}, models.Error{Code: "internal", Message: "Внутренняя ошибка сервера", Details: make([]models.ErrItem, 0)}
+	}
 	errItems := make([]models.ErrItem, 0, 6)
 	if utf8.RuneCountInString(dto.Title) > 200 {
 		errItems = append(errItems, models.ErrItem{Field: "title", Message: "length must be greater than 0 but less than 200", Rule: "length"})
@@ -144,8 +160,11 @@ func (s *Service) ValidateUpdatingTask(dto models.CreatingTaskDTO) (models.Creat
 	}
 	return models.CreatingTaskDTO{}, models.Error{Code: "validation_error", Message: "Ошибка во время валидации", Details: errItems}
 }
-func (s *Service) SetUpdatedTask(dto models.CreatingTaskDTO, id string) *models.Task {
-	s.Db.Update(id, dto)
-	tasks := s.Db.Get(models.QueryForDatabaseDTO{Id: id})
+func (s *Service) SetUpdatedTask(ctx context.Context, dto models.CreatingTaskDTO, id string) *models.Task {
+	if ctx.Err() != nil {
+		return &models.Task{}
+	}
+	s.Db.Update(ctx, id, dto)
+	tasks := s.Db.Get(ctx, models.QueryForDatabaseDTO{Id: id})
 	return tasks[0]
 }
