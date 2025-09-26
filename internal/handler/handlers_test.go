@@ -7,12 +7,14 @@ import (
 	"github.com/gorilla/mux"
 	"net/http"
 	"net/http/httptest"
-	models "taskworker/internal/model"
+	models "taskworker/internal/domain"
+	http2 "taskworker/internal/http"
+	"taskworker/internal/http/response"
 	"testing"
 )
 
 func TestHandler_HandlerCreateTask_Success(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks", handler.HandlerCreateTask).Methods("POST")
 
@@ -50,7 +52,7 @@ func TestHandler_HandlerCreateTask_Success(t *testing.T) {
 	}
 }
 func TestHandler_HandlerCreateTask_ValidationError(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks", handler.HandlerCreateTask).Methods("POST")
 
@@ -68,7 +70,7 @@ func TestHandler_HandlerCreateTask_ValidationError(t *testing.T) {
 	if rr.Code != http.StatusUnprocessableEntity {
 		t.Error("Должен быть код 422 UnprocessableEntity")
 	}
-	var errorResponse *models.ErrorResponse
+	var errorResponse *response.ErrorResponse
 	err := json.Unmarshal(rr.Body.Bytes(), &errorResponse)
 	if err != nil {
 		t.Fatalf("failed to parse JSON %s", err)
@@ -81,7 +83,7 @@ func TestHandler_HandlerCreateTask_ValidationError(t *testing.T) {
 	}
 }
 func TestHandler_HandlerCreateTask_InvalidJSON(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks", handler.HandlerCreateTask).Methods("POST")
 
@@ -94,7 +96,7 @@ func TestHandler_HandlerCreateTask_InvalidJSON(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Error("Должен быть код 400 Bad Request")
 	}
-	var errorResponse *models.ErrorResponse
+	var errorResponse *response.ErrorResponse
 	err := json.Unmarshal(rr.Body.Bytes(), &errorResponse)
 	if err != nil {
 		t.Fatalf("failed to parse JSON %s", err)
@@ -108,7 +110,7 @@ func TestHandler_HandlerCreateTask_InvalidJSON(t *testing.T) {
 }
 
 func TestHandler_HandlerGettingTaskByQuery_AllTasks(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks", handler.HandlerGettingTaskByQuery).Methods("GET")
 	tasks := []*models.Task{
@@ -292,7 +294,7 @@ func TestHandler_HandlerGettingTaskByQuery_AllTasks(t *testing.T) {
 
 }
 func TestHandler_HandlerGetTaskByID(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks/{id}", handler.HandlerGetTaskByID).Methods("GET")
 	tasks := []*models.Task{
@@ -412,7 +414,7 @@ func TestHandler_HandlerGetTaskByID(t *testing.T) {
 }
 
 func TestHandler_HandlerUpdateTask(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks/{id}", handler.HandlerUpdateTask).Methods("PATCH")
 	tasks := []*models.Task{
@@ -546,7 +548,7 @@ func TestHandler_HandlerUpdateTask(t *testing.T) {
 }
 
 func TestHandler_HandlerDeleteTask(t *testing.T) {
-	handler := NewHandler()
+	handler := http2.NewServer()
 	router := mux.NewRouter()
 	router.HandleFunc("/tasks/{id}", handler.HandlerDeleteTask).Methods("DELETE")
 	tasks := []*models.Task{

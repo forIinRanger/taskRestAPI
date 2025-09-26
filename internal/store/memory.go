@@ -5,40 +5,41 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"taskworker/internal/model"
+	"taskworker/internal/domain"
+	"taskworker/internal/http/transform"
 	"time"
 )
 
 type Storage interface {
-	Get(query map[string]string) []*models.Task
-	Put(task *models.Task)
+	Get(query map[string]string) []*domain.Task
+	Put(task *domain.Task)
 	Delete(id string)
 	Update(id string, query map[string]string)
 }
 
 type MyDatabase struct {
-	Tasks []*models.Task
+	Tasks []*domain.Task
 	Mu    sync.RWMutex
 }
 
-func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO) []*models.Task {
+func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseDTO) []*domain.Task {
 	if ctx.Err() != nil {
-		return []*models.Task{}
+		return []*domain.Task{}
 	}
 	db.Mu.RLock()
 	if query.Id != "" { // если мы отбираем по query, то этого параметра не будет, поэтому проверка дублирует handler проверку
 		for _, task := range db.Tasks {
 			if task.TaskId == query.Id {
 				db.Mu.RUnlock()
-				return []*models.Task{task}
+				return []*domain.Task{task}
 			}
 		}
-		return []*models.Task{}
+		return []*domain.Task{}
 	}
 
-	res := make([]*models.Task, len(db.Tasks))
+	res := make([]*domain.Task, len(db.Tasks))
 	for i, task := range db.Tasks {
-		res[i] = &models.Task{
+		res[i] = &domain.Task{
 			TaskId:    task.TaskId,
 			Title:     task.Title,
 			Content:   task.Content,
@@ -48,7 +49,6 @@ func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO)
 			DueDate:   task.DueDate,
 			CreatedAt: task.CreatedAt,
 			UpdatedAt: task.UpdatedAt,
-			Mu:        sync.RWMutex{},
 		}
 	}
 	db.Mu.RUnlock()
@@ -88,7 +88,7 @@ func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO)
 
 	if query.Sort != "" {
 		if strings.HasSuffix(query.Sort, "desc") {
-			slices.SortFunc(res, func(a *models.Task, b *models.Task) int {
+			slices.SortFunc(res, func(a *domain.Task, b *domain.Task) int {
 				if a.Priority == "high" {
 					return -1
 				}
@@ -99,7 +99,7 @@ func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO)
 			})
 		}
 	} else {
-		slices.SortFunc(res, func(a *models.Task, b *models.Task) int {
+		slices.SortFunc(res, func(a *domain.Task, b *domain.Task) int {
 			if a.Status == "high" {
 				return 1
 			}
@@ -114,7 +114,7 @@ func (db *MyDatabase) Get(ctx context.Context, query models.QueryForDatabaseDTO)
 	return res
 
 }
-func (db *MyDatabase) Put(ctx context.Context, task *models.Task) {
+func (db *MyDatabase) Put(ctx context.Context, task *domain.Task) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -135,7 +135,7 @@ func (db *MyDatabase) Delete(ctx context.Context, id string) {
 		}
 	}
 }
-func (db *MyDatabase) Update(ctx context.Context, id string, query models.CreatingTaskDTO) {
+func (db *MyDatabase) Update(ctx context.Context, id string, query transform.CreatingTaskDTO) {
 	if ctx.Err() != nil {
 		return
 	}
