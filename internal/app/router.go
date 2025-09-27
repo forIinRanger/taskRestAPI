@@ -21,7 +21,7 @@ func RunServer() error {
 	mux.HandleFunc("POST /tasks", newServer.HandlerCreateTask)
 	mux.HandleFunc("GET /tasks/{id}", newServer.HandlerGetTaskByID)
 	mux.HandleFunc("GET /tasks", newServer.HandlerGettingTaskByQuery)
-	mux.HandleFunc("DELETE /tasks/{id}", newServer.HandlerDeleteTask)
+	mux.HandleFunc("DELETE /tasks", newServer.HandlerDeleteTask)
 	mux.HandleFunc("PATCH /tasks/{id}", newServer.HandlerUpdateTask)
 
 	server := &http.Server{Addr: ":3000", Handler: log.Logging(mux)}

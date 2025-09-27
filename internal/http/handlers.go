@@ -69,9 +69,7 @@ func (s *Server) HandlerGettingTaskByQuery(w http.ResponseWriter, r *http.Reques
 }
 func (s *Server) HandlerDeleteTask(w http.ResponseWriter, r *http.Request) {
 	var id string
-	query := mux.Vars(r)
-	id = query["id"]
-
+	id = r.FormValue("id")
 	if id == "" {
 		s.writeErrorJSON(w, r, response.BadRequest(nil, []response.ErrItem{}))
 		return

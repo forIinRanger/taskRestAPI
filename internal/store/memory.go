@@ -29,10 +29,10 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 	default:
 	}
 	db.Mu.RLock()
+	defer db.Mu.RUnlock()
 	if query.Id != "" { // если мы отбираем по query, то этого параметра не будет, поэтому проверка дублирует handler проверку
 		for _, task := range db.Tasks {
 			if task.TaskId == query.Id {
-				db.Mu.RUnlock()
 				return []*domain.Task{task}
 			}
 		}
@@ -58,7 +58,6 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 			UpdatedAt: task.UpdatedAt,
 		}
 	}
-	db.Mu.RUnlock()
 	if query.Status != "" {
 		j := 0
 		for _, task := range res {
@@ -147,8 +146,8 @@ func (db *MyDatabase) Insert(ctx context.Context, task *domain.Task) {
 	default:
 	}
 	db.Mu.Lock()
-	defer db.Mu.Unlock()
 	db.Tasks = append(db.Tasks, task)
+	db.Mu.Unlock()
 }
 func (db *MyDatabase) Delete(ctx context.Context, id string) {
 	select {
@@ -156,14 +155,16 @@ func (db *MyDatabase) Delete(ctx context.Context, id string) {
 		return
 	default:
 	}
-	db.Mu.Lock()
-	defer db.Mu.Unlock()
+
 	for idx, task := range db.Tasks {
 		if task.TaskId == id {
+			db.Mu.Lock()
 			db.Tasks = append(db.Tasks[:idx], db.Tasks[idx+1:]...)
+			db.Mu.Unlock()
 			break
 		}
 	}
+
 }
 func (db *MyDatabase) Update(ctx context.Context, id string, query transform.CreatingTaskDTO) {
 	select {
