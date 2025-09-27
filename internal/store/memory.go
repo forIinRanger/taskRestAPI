@@ -11,10 +11,10 @@ import (
 )
 
 type Storage interface {
-	Get(query map[string]string) []*domain.Task
-	Put(task *domain.Task)
-	Delete(id string)
-	Update(id string, query map[string]string)
+	Get(ctx context.Context, query transform.QueryForDatabaseDTO) []*domain.Task
+	Insert(ctx context.Context, task *domain.Task)
+	Delete(ctx context.Context, id string)
+	Update(ctx context.Context, id string, query transform.CreatingTaskDTO)
 }
 
 type MyDatabase struct {
@@ -23,8 +23,10 @@ type MyDatabase struct {
 }
 
 func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseDTO) []*domain.Task {
-	if ctx.Err() != nil {
+	select {
+	case <-ctx.Done():
 		return []*domain.Task{}
+	default:
 	}
 	db.Mu.RLock()
 	if query.Id != "" { // если мы отбираем по query, то этого параметра не будет, поэтому проверка дублирует handler проверку
@@ -39,6 +41,11 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 
 	res := make([]*domain.Task, len(db.Tasks))
 	for i, task := range db.Tasks {
+		select {
+		case <-ctx.Done():
+			return []*domain.Task{}
+		default:
+		}
 		res[i] = &domain.Task{
 			TaskId:    task.TaskId,
 			Title:     task.Title,
@@ -55,6 +62,11 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 	if query.Status != "" {
 		j := 0
 		for _, task := range res {
+			select {
+			case <-ctx.Done():
+				return []*domain.Task{}
+			default:
+			}
 			if task.Status == query.Status {
 				res[j] = task
 				j++
@@ -66,8 +78,12 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 	if len(query.Tags) != 0 {
 		j := 0
 		for _, task := range res {
-
-			if HasIntersectionSlice(query.Tags, task.Tags) {
+			select {
+			case <-ctx.Done():
+				return []*domain.Task{}
+			default:
+			}
+			if hasIntersectionSlice(query.Tags, task.Tags) {
 				res[j] = task
 				j++
 			}
@@ -78,6 +94,11 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 	if query.Q != "" {
 		j := 0
 		for _, task := range res {
+			select {
+			case <-ctx.Done():
+				return []*domain.Task{}
+			default:
+			}
 			if strings.Contains(task.Title, query.Q) || strings.Contains(task.Content, query.Q) {
 				res[j] = task
 				j++
@@ -88,6 +109,11 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 
 	if query.Sort != "" {
 		if strings.HasSuffix(query.Sort, "desc") {
+			select {
+			case <-ctx.Done():
+				return []*domain.Task{}
+			default:
+			}
 			slices.SortFunc(res, func(a *domain.Task, b *domain.Task) int {
 				if a.Priority == "high" {
 					return -1
@@ -114,17 +140,21 @@ func (db *MyDatabase) Get(ctx context.Context, query transform.QueryForDatabaseD
 	return res
 
 }
-func (db *MyDatabase) Put(ctx context.Context, task *domain.Task) {
-	if ctx.Err() != nil {
+func (db *MyDatabase) Insert(ctx context.Context, task *domain.Task) {
+	select {
+	case <-ctx.Done():
 		return
+	default:
 	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
 	db.Tasks = append(db.Tasks, task)
 }
 func (db *MyDatabase) Delete(ctx context.Context, id string) {
-	if ctx.Err() != nil {
+	select {
+	case <-ctx.Done():
 		return
+	default:
 	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
@@ -136,8 +166,10 @@ func (db *MyDatabase) Delete(ctx context.Context, id string) {
 	}
 }
 func (db *MyDatabase) Update(ctx context.Context, id string, query transform.CreatingTaskDTO) {
-	if ctx.Err() != nil {
+	select {
+	case <-ctx.Done():
 		return
+	default:
 	}
 	db.Mu.Lock()
 	defer db.Mu.Unlock()
@@ -166,7 +198,7 @@ func (db *MyDatabase) Update(ctx context.Context, id string, query transform.Cre
 		}
 	}
 }
-func HasIntersectionSlice(a, b []string) bool {
+func hasIntersectionSlice(a, b []string) bool {
 	set := make(map[string]bool)
 
 	// Добавляем все элементы первого slice в map

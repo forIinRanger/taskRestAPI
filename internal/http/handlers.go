@@ -23,7 +23,7 @@ func NewServer() *Server {
 func (s *Server) HandlerCreateTask(w http.ResponseWriter, r *http.Request) {
 	var dto transform.CreatingTaskDTO
 	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
-		s.writeErrorJSON(w, r, response.UnprocessableEntity(err, []response.ErrItem{}))
+		s.writeErrorJSON(w, r, response.BadRequest(err, []response.ErrItem{}))
 		return
 	}
 	task, err := s.Service.CreateTask(r.Context(), dto)
@@ -31,6 +31,8 @@ func (s *Server) HandlerCreateTask(w http.ResponseWriter, r *http.Request) {
 		s.writeErrorJSON(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
 	s.writeSuccessJSON(w, task)
 
 }
@@ -49,6 +51,8 @@ func (s *Server) HandlerGetTaskByID(w http.ResponseWriter, r *http.Request) {
 		s.writeErrorJSON(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	s.writeSuccessJSON(w, res[0])
 
 }
@@ -59,7 +63,9 @@ func (s *Server) HandlerGettingTaskByQuery(w http.ResponseWriter, r *http.Reques
 		s.writeErrorJSON(w, r, err)
 		return
 	}
-	s.writeSuccessJSON(w, transform.BuildDTOforWriting(res, dto.Page, dto.PageSize))
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	s.writeSuccessJSON(w, transform.MakeDTOGetResponse(res, dto.Page, dto.PageSize))
 }
 func (s *Server) HandlerDeleteTask(w http.ResponseWriter, r *http.Request) {
 	var id string
@@ -75,8 +81,9 @@ func (s *Server) HandlerDeleteTask(w http.ResponseWriter, r *http.Request) {
 		s.writeErrorJSON(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNoContent)
 	s.writeSuccessJSON(w, "")
-	return
 
 }
 func (s *Server) HandlerUpdateTask(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +105,10 @@ func (s *Server) HandlerUpdateTask(w http.ResponseWriter, r *http.Request) {
 		s.writeErrorJSON(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	s.writeSuccessJSON(w, task)
+
 }
 
 func (s *Server) writeErrorJSON(w http.ResponseWriter, r *http.Request, err error) {
@@ -106,8 +116,7 @@ func (s *Server) writeErrorJSON(w http.ResponseWriter, r *http.Request, err erro
 	if !errors.As(err, &myErr) {
 		myErr = response.InternalError(err, []response.ErrItem{})
 	}
-
-	w.Header().Add("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(myErr.Code)
 
 	errResp := response.ErrorResponse{Error: response.Error{Code: myErr.Status, Message: myErr.Message, Details: myErr.Details}} //TODO: переписать ошибки из коммента GitHub
@@ -123,7 +132,6 @@ func (s *Server) writeErrorJSON(w http.ResponseWriter, r *http.Request, err erro
 	}
 }
 func (s *Server) writeSuccessJSON(w http.ResponseWriter, resp any) {
-	w.Header().Add("Content-Type", "application/json")
 	response, errMarsh := json.Marshal(resp)
 	if errMarsh != nil {
 		w.Write([]byte("Error while marshalling response")) //nolint

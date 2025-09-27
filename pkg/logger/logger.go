@@ -26,8 +26,8 @@ func NewLogger() Logger {
 	return Logger{*sugar}
 }
 
-func (l *Logger) Logging(next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func (l *Logger) Logging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := fmt.Sprintf("%05d", rand.Intn(99999))
 		ctx := context.WithValue(r.Context(), "reqId", id)
 		method := r.Method
@@ -39,5 +39,5 @@ func (l *Logger) Logging(next http.Handler) http.HandlerFunc {
 		dur := time.Since(start).String()
 		l.Infof("[req-%s] %s %s - %s - %s", id, method, path, strconv.Itoa(resp.Status), dur)
 
-	}
+	})
 }

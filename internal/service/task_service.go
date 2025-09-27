@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"github.com/google/uuid"
 	"taskworker/internal/domain"
 	"taskworker/internal/http/response"
 	"taskworker/internal/http/transform"
@@ -72,18 +71,7 @@ func (s *Service) validateCreatingTask(ctx context.Context, t transform.Creating
 	//end of validation
 
 	if len(errItems) == 0 {
-		task := domain.Task{
-			TaskId:    uuid.NewString(),
-			CreatedAt: time.Now().Format(time.RFC3339),
-			UpdatedAt: time.Now().Format(time.RFC3339),
-			Title:     t.Title,
-			Content:   t.Content,
-			Status:    t.Status,
-			Priority:  t.Priority,
-			Tags:      t.Tags,
-			DueDate:   t.DueDate,
-		}
-		return &task, nil
+		return transform.MakeTaskFromDTO(t), nil
 	}
 	return &domain.Task{}, response.UnprocessableEntity(nil, errItems)
 
@@ -97,7 +85,7 @@ func (s *Service) CreateTask(ctx context.Context, t transform.CreatingTaskDTO) (
 		return &domain.Task{}, err
 	}
 
-	s.Db.Put(ctx, task)
+	s.Db.Insert(ctx, task)
 	return task, nil
 }
 func (s *Service) GettingTasks(ctx context.Context, dto transform.QueryForDatabaseDTO) ([]*domain.Task, error) {
@@ -108,7 +96,7 @@ func (s *Service) GettingTasks(ctx context.Context, dto transform.QueryForDataba
 	if len(tasks) == 0 {
 		return []*domain.Task{}, response.NotFound(nil, []response.ErrItem{})
 	}
-	return tasks, &response.AppError{}
+	return tasks, nil
 }
 func (s *Service) DeleteTask(ctx context.Context, id string) error {
 	if ctx.Err() != nil {
@@ -116,7 +104,7 @@ func (s *Service) DeleteTask(ctx context.Context, id string) error {
 	}
 	if len(s.Db.Get(ctx, transform.QueryForDatabaseDTO{Id: id})) != 0 {
 		s.Db.Delete(ctx, id)
-		return &response.AppError{}
+		return nil
 	}
 	return response.NotFound(nil, []response.ErrItem{})
 
@@ -158,7 +146,7 @@ func (s *Service) validateUpdatingTask(ctx context.Context, dto transform.Creati
 		}
 	}
 	if len(errItems) == 0 {
-		return dto, &response.AppError{}
+		return dto, nil
 	}
 	return transform.CreatingTaskDTO{}, response.UnprocessableEntity(nil, errItems)
 }

@@ -1,10 +1,12 @@
 package transform
 
 import (
+	"github.com/google/uuid"
 	"math"
 	"net/url"
 	"strconv"
 	"taskworker/internal/domain"
+	"time"
 )
 
 type CreatingTaskDTO struct {
@@ -52,7 +54,7 @@ type GetQueryResponseDTO struct {
 	TotalPages int            `json:"totalPages"`
 }
 
-func BuildDTOforWriting(tasks []*domain.Task, page, pageSize int) GetQueryResponseDTO {
+func MakeDTOGetResponse(tasks []*domain.Task, page, pageSize int) GetQueryResponseDTO {
 	begin := min((page-1)*pageSize, len(tasks))
 	end := min((page)*(pageSize), len(tasks))
 	return GetQueryResponseDTO{
@@ -64,4 +66,16 @@ func BuildDTOforWriting(tasks []*domain.Task, page, pageSize int) GetQueryRespon
 	}
 }
 
-//TODO: расписать create DTO for db in HandlerUpdateTask
+func MakeTaskFromDTO(t CreatingTaskDTO) *domain.Task {
+	return &domain.Task{
+		TaskId:    uuid.NewString(),
+		CreatedAt: time.Now().Format(time.RFC3339),
+		UpdatedAt: time.Now().Format(time.RFC3339),
+		Title:     t.Title,
+		Content:   t.Content,
+		Status:    t.Status,
+		Priority:  t.Priority,
+		Tags:      t.Tags,
+		DueDate:   t.DueDate,
+	}
+}
