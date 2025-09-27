@@ -21,12 +21,12 @@ func (s *Service) validateCreatingTask(ctx context.Context, t transform.Creating
 	}
 	errItems := make([]response.ErrItem, 0, 6)
 	//validation
-	if t.Title == "" || utf8.RuneCountInString(t.Title) > 200 {
-		errItems = append(errItems, response.ErrItem{Field: "title", Message: "length must be greater than 0 but less than 200", Rule: "length"})
-	}
 	if utf8.RuneCountInString(t.Content) > 5000 {
 		errItems = append(errItems, response.ErrItem{Field: "content", Message: "length must be less than 5000", Rule: "length"})
 
+	}
+	if t.Title == "" || utf8.RuneCountInString(t.Title) > 200 {
+		errItems = append(errItems, response.ErrItem{Field: "title", Message: "length must be greater than 0 but less than 200", Rule: "length"})
 	}
 	if t.Status != "to_do" && t.Status != "in_progress" && t.Status != "done" {
 		if t.Status == "" {
